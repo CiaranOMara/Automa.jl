@@ -45,4 +45,16 @@ using Test
     end
 end
 
+@testset "Wrong number of tokens" begin
+    machine = compile([re"a", re"b"])
+    err = try
+        make_tokenizer(machine; tokens=(0x00, [0x01]))
+        nothing
+    catch e
+        e
+    end
+    @test err isa ErrorException
+    @test occursin("2 tokens", err.msg)
+end
+
 end # module

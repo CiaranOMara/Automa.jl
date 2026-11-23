@@ -5,6 +5,7 @@
 * Add golden snapshots of the generated code (`test/golden`)
 * Generate the same code on every Julia version
 * Fix the table and goto code for a context whose `Variables` rename `is_eof`
+* Fix the error `make_tokenizer` throws when given the wrong number of tokens
 
 ## [1.2.0]
 * Add `Base.copy(::RE)` to more easily generate multiple regex with different
