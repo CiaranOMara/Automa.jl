@@ -4,6 +4,7 @@
 * Benchmark each pull request against its base in CI, or any two revisions by hand
 * Add golden snapshots of the generated code (`test/golden`)
 * Generate the same code on every Julia version
+* Fix the table and goto code for a context whose `Variables` rename `is_eof`
 
 ## [1.2.0]
 * Add `Base.copy(::RE)` to more easily generate multiple regex with different

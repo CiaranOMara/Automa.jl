@@ -331,50 +331,56 @@ machine = let
 end
 #write("bed.dot", Automa.machine2dot(machine))
 #run(`dot -Tsvg -o bed.svg bed.dot`)
-actions = Dict(
-    :mark => :(@mark; mark = @relpos(p)),
-    :chrom => :(chrom = @relpos(p-1)),
-    :chromstart => :(chromstart = @relpos(p-1)),
-    :chromend => :(chromend = @relpos(p-1); found = true; @escape)
-)
-initcode = :(cs = state; mark = chrom = chromstart = chromend = 0; found = false)
-loopcode = :(found && @goto __return__)
-returncode = quote
-    if found
-        return (
-            String(data[@abspos(mark):@abspos(chrom)]),
-            parse(Int, String(data[@abspos(chrom)+2:@abspos(chromstart)])),
-            parse(Int, String(data[@abspos(chromstart)+2:@abspos(chromend)]))),
-            cs
-    else
-        return ("", -1, 0), cs
+# The reader's code, written with the names of `vars`, so it can be generated with renamed variables.
+function bed_reader(name, vars, ctx)
+    p, cs, data = vars.p, vars.cs, vars.data
+    actions = Dict(
+        :mark => :(@mark; mark = @relpos($p)),
+        :chrom => :(chrom = @relpos($p-1)),
+        :chromstart => :(chromstart = @relpos($p-1)),
+        :chromend => :(chromend = @relpos($p-1); found = true; @escape)
+    )
+    initcode = :($cs = state; mark = chrom = chromstart = chromend = 0; found = false)
+    loopcode = :(found && @goto __return__)
+    returncode = quote
+        if found
+            return (
+                String($data[@abspos(mark):@abspos(chrom)]),
+                parse(Int, String($data[@abspos(chrom)+2:@abspos(chromstart)])),
+                parse(Int, String($data[@abspos(chromstart)+2:@abspos(chromend)]))),
+                $cs
+        else
+            return ("", -1, 0), $cs
+        end
     end
+    generate_reader(name, machine, arguments=(:(state::Int),), context=ctx, actions=actions,
+                    initcode=initcode, loopcode=loopcode, returncode=returncode)
 end
-generate_reader(:readrecord!, machine, arguments=(:(state::Int),), actions=actions, initcode=initcode, loopcode=loopcode, returncode=returncode) |> eval
-ctx = Automa.CodeGenContext(
-    vars=Automa.Variables(:pointerindex, :p_ending, :p_fileend, :current_state, :buffer, gensym(), gensym(), :ts_buffer),
-    generator=:goto,
-)
-generate_reader(:readrecord2!, machine, context=ctx, arguments=(:(state::Int),), actions=actions, initcode=initcode, loopcode=loopcode, returncode=returncode) |> eval
+bed_reader(:readrecord!, Automa.Variables(), Automa.CodeGenContext()) |> eval
+# Renamed variables, with every generator
+const RENAMED = Automa.Variables(:pointerindex, :p_ending, :p_fileend, :current_state, :buffer, gensym(), gensym(), :ts_buffer)
+for (name, generator) in [(:readrecord2!, :goto), (:readrecord3!, :table)]
+    bed_reader(name, RENAMED, Automa.CodeGenContext(vars=RENAMED, generator=generator)) |> eval
+end
 
 @testset "Three-column BED (stateful)" begin
-    for reader in (readrecord!, readrecord2!)
+    for reader in (readrecord!, readrecord2!, readrecord3!)
         stream = NoopStream(IOBuffer("""chr1\t10\t200\n"""))
         state = 1
-        val, state = readrecord!(stream, state)
+        val, state = reader(stream, state)
         @test val == ("chr1", 10, 200)
-        val, state = readrecord!(stream, state)
+        val, state = reader(stream, state)
         @test val == ("", -1, 0)
         @test state == 0
         stream = NoopStream(IOBuffer("""1\t10\t200000\nchr12\t0\t21000\r\nchrM\t123\t12345\n"""))
         state = 1
-        val, state = readrecord!(stream, state)
+        val, state = reader(stream, state)
         @test val == ("1", 10, 200000)
-        val, state = readrecord!(stream, state)
+        val, state = reader(stream, state)
         @test val == ("chr12", 0, 21000)
-        val, state = readrecord!(stream, state)
+        val, state = reader(stream, state)
         @test val == ("chrM", 123, 12345)
-        val, state = readrecord!(stream, state)
+        val, state = reader(stream, state)
         @test val == ("", -1, 0)
         @test state == 0
     end

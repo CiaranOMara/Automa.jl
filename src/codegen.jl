@@ -333,7 +333,7 @@ function generate_table_code(ctx::CodeGenContext, machine::Machine, actions::Dic
         end
         # If we're out of bytes and in an accept state, find the correct EOF action
         # and execute it, then set cs to 0 to signify correct execution
-        if is_eof && $(ctx.vars.p) > $(ctx.vars.p_end) && $(final_state_code)
+        if $(ctx.vars.is_eof) && $(ctx.vars.p) > $(ctx.vars.p_end) && $(final_state_code)
             $(eof_action_code)
             $(ctx.vars.cs) = 0
         elseif $(ctx.vars.cs) < 0
@@ -546,7 +546,7 @@ function generate_goto_code(ctx::CodeGenContext, machine::Machine, actions::Dict
         $(enter_code)
         $(Expr(:block, blocks...))
         @label exit
-        if is_eof && $(ctx.vars.p) > $(ctx.vars.p_end) && $(final_state_code)
+        if $(ctx.vars.is_eof) && $(ctx.vars.p) > $(ctx.vars.p_end) && $(final_state_code)
             $(eof_action_code)
             $(ctx.vars.cs) = 0
         end
