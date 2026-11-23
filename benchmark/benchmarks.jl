@@ -11,7 +11,7 @@
 #
 # Layout: SUITE[group][workload][strategy][input]
 #   group     "runtime" (the generated code) or "codegen" (Automa generating it)
-#   strategy  "table" or "goto"
+#   strategy  "table", "goto" or "iterate" (goto+iterate)
 #   input     the type of `data`
 #
 # Set `AUTOMA_BENCH_FULL=1` for larger inputs and longer runs than CI's.
@@ -35,22 +35,62 @@ const SUITE = BenchmarkGroup()
 function strategy_context(name::String)
     name == "table" && return CodeGenContext(generator=:table)
     name == "goto" && return CodeGenContext(generator=:goto)
+    name == "iterate" && return CodeGenContext(generator=:goto, iterate=true)
     error("unknown strategy $name")
 end
 
-const STRATEGIES = ["table", "goto"]
+const STRATEGIES = ["table", "goto", "iterate"]
+isiterating(strategy) = strategy == "iterate"
 
 # Inputs
 # ------
 
+# A byte iterator that isn't a vector, so the iterating code reads it with `iterate`.
+struct Bytes
+    data::Vector{UInt8}
+end
+Base.iterate(b::Bytes, p::Int=1) = p > length(b.data) ? nothing : (@inbounds(b.data[p]), p + 1)
+
+# A byte iterator that reads its source in chunks as the machine goes, as a buffered reader does.
+mutable struct Chunked
+    source::Vector{UInt8}
+    data::Vector{UInt8}
+end
+const CHUNK = 4096
+Chunked(source) = Chunked(source, sizehint!(UInt8[], length(source)))
+function fill!(c::Chunked)
+    n = length(c.data)
+    n == length(c.source) && return false
+    append!(c.data, view(c.source, n+1:min(n + CHUNK, length(c.source))))
+    return true
+end
+function Base.iterate(c::Chunked, p::Int=1)
+    while p > length(c.data)
+        fill!(c) || return nothing
+    end
+    return @inbounds(c.data[p]), p + 1
+end
+
 # The inputs each strategy reads, as name => (bytes -> input).
-# The code reads its input through a pointer, so the type that holds the bytes doesn't change it.
-# If it reads through a `MemoryRef` instead, which may tell the compiler more about aliasing, benchmark a `String` too.
-inputs(strategy) = ["Vector" => identity]
+# A `Chunked` grows as it is read, so it is made anew for each evaluation (see `bench`).
+function inputs(strategy)
+    if isiterating(strategy)
+        return ["Vector" => identity, "codeunits" => b -> codeunits(String(copy(b))),
+                "Bytes" => Bytes, "Chunked" => Chunked]
+    else
+        # The table and goto code read through a pointer, so the type that holds the bytes doesn't change the code.
+        # If they read through a `MemoryRef` instead, which may tell the compiler more about aliasing, benchmark a `String` too.
+        return ["Vector" => identity]
+    end
+end
 
 function bench(f, make, bytes)
-    data = make(bytes)
-    return @benchmarkable $f($data)
+    if make === Chunked
+        return @benchmarkable $f(c) setup=(c = Chunked($bytes)) evals=1
+    else
+        data = make(bytes)
+        return @benchmarkable $f($data)
+    end
 end
 
 # Workloads

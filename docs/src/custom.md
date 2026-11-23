@@ -123,6 +123,25 @@ The goto generator creates code with the following properties:
 Normally, the table generator is good enough, but for performance sensitive applications,
 the goto generator can be used.
 
+### Reading bytes from an iterator
+The code of both generators reads its input from `data[1:p_end]`, so all of it must be in memory, or the machine must stop and resume at the end of each buffer, as `generate_reader`'s does.
+With `iterate=true`, the goto generator instead reads each byte with `iterate(data, p)`, and the input ends when `iterate` returns `nothing`.
+`data` can then be any iterator whose `iterate(data, p)` gives the byte at position `p`, from 1, including one that reads more of its source as the machine goes.
+
+```jldoctest
+julia> machine = compile(re"[a-z]+\n" * rep(re"[0-9]+"));
+
+julia> ctx = CodeGenContext(generator=:goto, iterate=true);
+
+julia> @eval accepts(data) = ($(generate_code(ctx, machine)); cs == 0);
+
+julia> accepts(codeunits("abc\n123"))
+true
+```
+
+The code has no `p_end`, `is_eof` or `mem`.
+At the end of the input, `p` is the position after the last byte, and `cs` is 0 if the machine accepted the input, or the state it ended in if it did not, as in the goto code.
+
 ## Optimising the previous example
 Let's try optimising the previous FASTA parsing example.
 My original code did 300 MB/s.
@@ -205,4 +224,5 @@ Now the code parses the same 45 MB FASTA file in 11.14 miliseconds, parsing at a
 ```@docs
 Automa.CodeGenContext
 Automa.Variables
+Automa.skip_while
 ```

@@ -14,7 +14,7 @@ with their default names:
 - `p_end::Int`: end position of data
 - `is_eof::Bool`: Whether `p_end` marks end file stream
 - `cs::Int`: current state
-- `data::Any`: input data
+- `data::Any`: input data, or with `iterate`, the iterator of its bytes
 - `mem::SizedMemory`: Memory wrapping `data`
 - `byte::UInt8`: current byte being read from `data`
 - `buffer::TranscodingStreams.Buffer`: (`generate_reader` only)
@@ -56,7 +56,11 @@ struct CodeGenContext
     generator::Function
     getbyte::Function
     clean::Bool
+    iterate::Bool
 end
+
+CodeGenContext(vars::Variables, generator::Function, getbyte::Function, clean::Bool) =
+    CodeGenContext(vars, generator, getbyte, clean, false)
 
 # Add these here so they can be used in CodeGenContext below
 function generate_table_code end
@@ -67,7 +71,8 @@ function generate_goto_code end
         vars=Variables(:p, :p_end, :is_eof, :cs, :data, :mem, :byte, :buffer),
         generator=:table,
         getbyte=Base.getindex,
-        clean=false
+        clean=false,
+        iterate=false
     )
 
 Create a `CodeGenContext` (ctx), a struct that stores options for Automa code generation.
@@ -82,6 +87,10 @@ They currently take the following options (more may be added in future versions)
 - `getbyte::Function` (table generator only): function `f(data, p)` to access byte from data.
   Default: `Base.getindex`.
 - `clean`: Whether to remove some `QuoteNode`s (line information) from the generated code
+- `iterate::Bool` (goto generator only): read each byte with `iterate(data, p)` rather than from `data[1:p_end]`, so that the input ends when `iterate` returns `nothing`.
+  `data` may then be any iterator whose `iterate(data, p)` gives the byte at position `p`, from 1, as a `Vector{UInt8}`'s and `codeunits(::String)`'s does, such as one that reads more of its source as the machine goes.
+  The returned iterator state is not used.
+  The code has no `p_end`, `is_eof` or `mem`: at the end of the input, `p` is the position after the last byte.
 
 # Example
 ```julia
@@ -95,10 +104,14 @@ function CodeGenContext(;
         vars::Variables=Variables(:p, :p_end, :is_eof, :cs, :data, :mem, :byte, :buffer),
         generator::Symbol=:table,
         getbyte::Function=Base.getindex,
-        clean::Bool=false)
+        clean::Bool=false,
+        iterate::Bool=false)
     # special conditions for simd generator
     if generator == :goto && getbyte != Base.getindex
         throw(ArgumentError("GOTO generator only support Base.getindex"))
+    end
+    if iterate && generator != :goto
+        throw(ArgumentError("only the GOTO generator supports iterate"))
     end
     # check generator
     if generator == :table
@@ -108,7 +121,7 @@ function CodeGenContext(;
     else
         throw(ArgumentError("invalid code generator: $(generator)"))
     end
-    return CodeGenContext(vars, generator, getbyte, clean)
+    return CodeGenContext(vars, generator, getbyte, clean, iterate)
 end
 
 const DefaultCodeGenContext = CodeGenContext()
@@ -232,7 +245,11 @@ See also: [`generate_code`](@ref), [`generate_exec_code`](@ref)
 """
 function generate_init_code(ctx::CodeGenContext, machine::Machine)
     vars = ctx.vars
-    code = quote
+    code = ctx.iterate ? quote
+        $(vars.byte)::UInt8 = 0x00
+        $(vars.p)::Int = 1
+        $(vars.cs)::Int = 1
+    end : quote
         $(vars.byte)::UInt8 = 0x00
         $(vars.p)::Int = 1
         $(vars.p_end)::Int = sizeof($(vars.data))
@@ -422,6 +439,7 @@ function generate_action_dispatch_code(ctx::CodeGenContext, machine::Machine, ac
 end
 
 function generate_goto_code(ctx::CodeGenContext, machine::Machine, actions::Dict{Symbol,Expr})
+    ctx.iterate && return generate_iterate_code(ctx, machine, actions)
     # All the sets of actions (each set being a vector) on edges leading to a
     # given machine node.
     # They are in the order they are first seen in, so the code doesn't depend on the iteration order of a Set.
@@ -602,6 +620,91 @@ function generate_simd_loop(ctx::CodeGenContext, bs::ByteSet, state::Int)
     end
 end
 
+# The goto code of a machine that reads each byte with `iterate(data, p)`, and whose input ends when `iterate` returns `nothing`.
+# Its states, actions and conditions are those of the goto code above, but it has no `p_end`, `is_eof` or `mem`, so its input can grow as it reads.
+function generate_iterate_code(ctx::CodeGenContext, machine::Machine, actions::Dict{Symbol,Expr})
+    vars = ctx.vars
+    next = gensym("next")
+    # Read the byte at `p`, or go to the end of the input in state `cs`.
+    read_byte(cs) = quote
+        $(next) = iterate($(vars.data), $(vars.p))
+        if $(next) === nothing
+            $(cs === nothing ? :() : :($(vars.cs) = $(cs)))
+            @goto end_of_input
+        end
+        $(vars.byte) = first($(next))
+    end
+    # Each set of actions on the edges into a node has a label, which runs them and goes to the node.
+    action_label = Dict{Node,Dict{Vector{Symbol},Symbol}}()
+    for s in traverse(machine.start)
+        get!(action_label, s, Dict{Vector{Symbol},Symbol}())
+        for (e, t) in s.edges
+            names = action_names(e.actions)
+            isempty(names) && continue
+            labels = get!(action_label, t, Dict{Vector{Symbol},Symbol}())
+            get!(labels, names, Symbol("state_", t.state, "_action_", length(labels) + 1))
+        end
+    end
+    blocks = Expr[]
+    for s in traverse(machine.start)
+        block = Expr(:block)
+        # In the order of the labels' numbers, which is the order they were made in.
+        for (names, label) in sort!(collect(action_label[s]), by=p -> parse(Int, rsplit(String(last(p)), '_'; limit=2)[2]))
+            append_code!(block, quote
+                @label $(label)
+                $(rewrite_special_macros(;
+                    ctx=ctx,
+                    ex=generate_action_code(names, actions),
+                    at_eof=false,
+                    cs=s.state)
+                )
+                @goto $(Symbol("state_", s.state))
+            end)
+        end
+        default = :($(vars.cs) = $(-s.state); @goto exit)
+        dispatch_code = foldr(default, optimize_edge_order(s.edges)) do edge, els
+            e, t = edge
+            if isempty(e.actions)
+                then = :(@goto $(Symbol("state_", t.state)))
+            else
+                then = :(@goto $(action_label[t][action_names(e.actions)]))
+            end
+            return Expr(:if, generate_condition_code(ctx, e, actions), then, els)
+        end
+        append_code!(block, quote
+            @label $(Symbol("state_", s.state))
+            $(vars.p) += 1
+            $(read_byte(s.state))
+            @label $(Symbol("state_case_", s.state))
+            $(dispatch_code)
+        end)
+        push!(blocks, block)
+    end
+    # The machine may start in any state, as in the goto code.
+    enter_code = foldr(:(@goto exit), 1:machine.n_states) do s, els
+        return Expr(:if, :($(vars.cs) == $(s)), :(@goto $(Symbol("state_case_", s))), els)
+    end
+    eof_action_code = rewrite_special_macros(;
+        ctx=ctx,
+        ex=generate_eof_action_code(ctx, machine, actions),
+        at_eof=true,
+        cs=nothing
+    )
+    final_state_code = generate_final_state_mem_code(ctx, machine)
+    return quote
+        $(read_byte(nothing))
+        $(enter_code)
+        $(Expr(:block, blocks...))
+        # At the end of the input, a machine in a final state runs its actions at the end and accepts, with `cs` 0; in any other state, `cs` stays that state.
+        @label end_of_input
+        if $(final_state_code)
+            $(eof_action_code)
+            $(vars.cs) = 0
+        end
+        @label exit
+    end
+end
+
 # Make if/else statements for each state that is an acceptable end state, and execute
 # the actions attached with ending in this state.
 function generate_eof_action_code(ctx::CodeGenContext, machine::Machine, actions::Dict{Symbol,Expr})
@@ -707,6 +810,13 @@ end
 function generate_input_error_code(ctx::CodeGenContext, machine::Machine)
     byte_symbol = gensym()
     vars = ctx.vars
+    ctx.iterate && return quote
+        if $(vars.cs) != 0
+            $(vars.cs) = -abs($(vars.cs))
+            $byte_symbol = iterate($(vars.data), $(vars.p)) === nothing ? nothing : $(vars.byte)
+            $(Automa.throw_iterator_input_error)($(machine), -$(vars.cs), $byte_symbol, $(vars.data), $(vars.p))
+        end
+    end
     return quote
         if $(vars.cs) != 0
             $(vars.cs) = -abs($(vars.cs)) 

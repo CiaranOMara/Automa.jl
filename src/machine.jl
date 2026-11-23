@@ -199,19 +199,43 @@ function throw_input_error(
     memory, # SizedMemory
     index::Integer
 )
-    buf = IOBuffer()
     @assert index <= lastindex(memory) + 1
-    # Print position in memory
     is_eof = index > lastindex(memory)
     @assert byte isa (is_eof ? Nothing : UInt8)
     slice = max(1,index-100):index - is_eof
-    bytes = repr(String([memory[i] for i in slice]))
+    error(input_error_message(machine, state, byte, index, UInt8[memory[i] for i in slice]))
+end
+
+# The same, for the code of `CodeGenContext(iterate=true)`, which reads `data` with `iterate(data, p)`.
+function throw_iterator_input_error(
+    machine::Machine,
+    state::Integer,
+    byte::Union{UInt8, Nothing}, # nothing if input is unexpected EOF
+    data,
+    index::Integer
+)
+    slice = max(1,index-100):index - (byte === nothing)
+    context = UInt8[first(iterate(data, i)) for i in slice]
+    error(input_error_message(machine, state, byte, index, context))
+end
+
+# `context` is the bytes up to and including the one at `index`, or up to the end of the input.
+function input_error_message(
+    machine::Machine,
+    state::Integer,
+    byte::Union{UInt8, Nothing},
+    index::Integer,
+    context::Vector{UInt8}
+)
+    buf = IOBuffer()
+    # Print position in memory
+    bytes = repr(String(copy(context)))
     write(
         buf,
         "Error during FSM execution at buffer position ",
         string(index),
         ".\nLast ",
-        string(length(slice)),
+        string(length(context)),
         " byte(s) were:\n\n"
     )
     write(buf, bytes, "\n\n")
@@ -233,6 +257,5 @@ function throw_input_error(
     # Print footer
     write(buf, "\nInput is not in any outgoing edge, and machine therefore errored.")
 
-    str = String(take!(buf))
-    error(str)
+    return String(take!(buf))
 end

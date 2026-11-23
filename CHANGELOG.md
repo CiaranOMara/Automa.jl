@@ -1,4 +1,5 @@
 ## [Unreleased]
+* Add `CodeGenContext(generator=:goto, iterate=true)`, whose code reads any iterator of bytes with `iterate`
 * Add a benchmark suite of every code generation strategy (`benchmark/benchmarks.jl`)
 * Add a benchmark runner (`benchmark/run.jl`) that compares git revisions
 * Benchmark each pull request against its base in CI, or any two revisions by hand

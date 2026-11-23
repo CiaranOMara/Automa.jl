@@ -33,6 +33,9 @@ function generate_reader(
         returncode::Expr=:(return $(context.vars.cs)),
         errorcode::Expr=generate_input_error_code(context, machine)
 )
+    if context.iterate
+        throw(ArgumentError("generate_reader reads a TranscodingStream's buffer, so it doesn't support a CodeGenContext with iterate"))
+    end
     # Add a `return` to the return expression if the user forgot it
     if returncode.head != :return
         returncode = Expr(:return, returncode)

@@ -11,6 +11,7 @@ using Automa
 const STRATEGIES = [
     "table" => () -> CodeGenContext(generator=:table),
     "goto" => () -> CodeGenContext(generator=:goto),
+    "iterate" => () -> CodeGenContext(generator=:goto, iterate=true),
 ]
 
 has_precond(machine) = any(
