@@ -117,7 +117,7 @@ function make_tokenizer(
     (error_token, nonerror_tokens) = tokens
     # Check that tokens are unique
     if length(nonerror_tokens) != machine.n_tokens
-        error("Tokenizer has $(machine.n_actions) actions, but only got $(length(nonerror_tokens)) tokens")
+        error("Tokenizer has $(machine.n_tokens) tokens, but only got $(length(nonerror_tokens)) tokens")
     end
     if length(push!(Set(nonerror_tokens), error_token)) != length(nonerror_tokens) + 1
         error("Tokens and nonerror tokens must be unique")
