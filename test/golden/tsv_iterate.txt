@@ -84,6 +84,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_1)
+  (tuple)
   (if
     (&&
       (||
@@ -125,6 +126,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_2)
+  (tuple)
   (if
     (&&
       (||
@@ -187,6 +189,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_4)
+  (tuple)
   (if
     (&&
       (call :(==) :byte UInt8(10))
@@ -222,6 +225,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_3)
+  (tuple)
   (if
     (&&
       (||
@@ -263,6 +267,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_5)
+  (tuple)
   (if
     (&&
       (||
@@ -326,6 +331,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_7)
+  (tuple)
   (if
     (&&
       (call :(==) :byte UInt8(10))
@@ -359,6 +365,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_6)
+  (tuple)
   (if
     (&&
       (||
@@ -411,6 +418,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_9)
+  (tuple)
   (if
     (&&
       (call :(==) :byte UInt8(10))
@@ -440,6 +448,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_8)
+  (tuple)
   (if
     (&&
       (call :(==) :byte UInt8(10))

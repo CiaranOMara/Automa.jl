@@ -65,6 +65,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_1)
+  (tuple)
   (if
     (&&
       (call :in :byte UnitRange{UInt8}(48:57))
@@ -101,6 +102,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_3)
+  (tuple)
   (if
     (&&
       (call :in :byte UnitRange{UInt8}(48:57))
@@ -137,6 +139,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_2)
+  (tuple)
   (if
     (&&
       (call :(==) :byte UInt8(177))
@@ -166,6 +169,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_4)
+  (tuple)
   (if
     (&&
       (call :(==) :byte UInt8(206))
@@ -195,6 +199,7 @@
     (call :first #g1)
   )
   (macrocall Symbol("@label") :state_case_5)
+  (tuple)
   (if
     (&&
       (call :(==) :byte UInt8(178))

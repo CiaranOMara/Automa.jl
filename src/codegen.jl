@@ -57,10 +57,11 @@ struct CodeGenContext
     getbyte::Function
     clean::Bool
     iterate::Bool
+    skip::Bool
 end
 
 CodeGenContext(vars::Variables, generator::Function, getbyte::Function, clean::Bool) =
-    CodeGenContext(vars, generator, getbyte, clean, false)
+    CodeGenContext(vars, generator, getbyte, clean, false, false)
 
 # Add these here so they can be used in CodeGenContext below
 function generate_table_code end
@@ -72,7 +73,8 @@ function generate_goto_code end
         generator=:table,
         getbyte=Base.getindex,
         clean=false,
-        iterate=false
+        iterate=false,
+        skip=false
     )
 
 Create a `CodeGenContext` (ctx), a struct that stores options for Automa code generation.
@@ -91,6 +93,8 @@ They currently take the following options (more may be added in future versions)
   `data` may then be any iterator whose `iterate(data, p)` gives the byte at position `p`, from 1, as a `Vector{UInt8}`'s and `codeunits(::String)`'s does, such as one that reads more of its source as the machine goes.
   The returned iterator state is not used.
   The code has no `p_end`, `is_eof` or `mem`: at the end of the input, `p` is the position after the last byte.
+- `skip::Bool` (with `iterate` only): in a state that loops to itself on a set of bytes, with no actions or preconditions, skip the bytes of the set with [`Automa.skip_while`](@ref), when the byte after the state's first is in the set too.
+  This pays for long runs of such bytes and costs a little for short ones.
 
 # Example
 ```julia
@@ -105,13 +109,17 @@ function CodeGenContext(;
         generator::Symbol=:table,
         getbyte::Function=Base.getindex,
         clean::Bool=false,
-        iterate::Bool=false)
+        iterate::Bool=false,
+        skip::Bool=false)
     # special conditions for simd generator
     if generator == :goto && getbyte != Base.getindex
         throw(ArgumentError("GOTO generator only support Base.getindex"))
     end
     if iterate && generator != :goto
         throw(ArgumentError("only the GOTO generator supports iterate"))
+    end
+    if skip && !iterate
+        throw(ArgumentError("skip needs iterate"))
     end
     # check generator
     if generator == :table
@@ -121,7 +129,7 @@ function CodeGenContext(;
     else
         throw(ArgumentError("invalid code generator: $(generator)"))
     end
-    return CodeGenContext(vars, generator, getbyte, clean, iterate)
+    return CodeGenContext(vars, generator, getbyte, clean, iterate, skip)
 end
 
 const DefaultCodeGenContext = CodeGenContext()
@@ -590,14 +598,7 @@ function generate_simd_loop(ctx::CodeGenContext, bs::ByteSet, state::Int)
     # implementation emitted - without the SIMD.jl dependency (whose broad
     # Base-operator methods invalidate compiled code across the ecosystem in
     # every session loading Automa).
-    membership = foldr(:(false), range_encode(bs)) do range, cond
-        test = if length(range) == 1
-            :($(bsym) == $(first(range)))
-        else
-            :(($(bsym) >= $(first(range))) & ($(bsym) <= $(last(range))))
-        end
-        Expr(:call, :|, test, cond)
-    end
+    membership = generate_branchless_membership_code(bsym, bs)
     quote
         while $(ctx.vars.p) + 30 < $(ctx.vars.p_end)
             $(accsym) = true
@@ -617,6 +618,17 @@ function generate_simd_loop(ctx::CodeGenContext, bs::ByteSet, state::Int)
             ($(generate_membership_code(ctx.vars.byte, bs))) || break
             $(ctx.vars.p) += 1
         end
+    end
+end
+
+function generate_branchless_membership_code(var::Symbol, set::ByteSet)
+    return foldr(:(false), range_encode(set)) do range, cond
+        test = if length(range) == 1
+            :($(var) == $(first(range)))
+        else
+            :(($(var) >= $(first(range))) & ($(var) <= $(last(range))))
+        end
+        Expr(:call, :|, test, cond)
     end
 end
 
@@ -661,8 +673,25 @@ function generate_iterate_code(ctx::CodeGenContext, machine::Machine, actions::D
                 @goto $(Symbol("state_", s.state))
             end)
         end
+        # With `skip`, a state that loops to itself skips the bytes of the loop with `skip_while`, if the byte after its first is in the loop too, so that a run too short to skip costs no call.
+        simd, non_simd = ctx.skip ? peel_simd_edge(s) : (nothing, s.edges)
+        simd_code = if simd === nothing
+            :()
+        else
+            bsym = gensym("byte")
+            quote
+                if $(generate_membership_code(vars.byte, simd.labels))
+                    $(vars.p) = $(skip_while)(
+                        $(bsym) -> $(generate_branchless_membership_code(bsym, simd.labels)),
+                        $(vars.data),
+                        $(vars.p) + 1
+                    )
+                    $(read_byte(s.state))
+                end
+            end
+        end
         default = :($(vars.cs) = $(-s.state); @goto exit)
-        dispatch_code = foldr(default, optimize_edge_order(s.edges)) do edge, els
+        dispatch_code = foldr(default, optimize_edge_order(non_simd)) do edge, els
             e, t = edge
             if isempty(e.actions)
                 then = :(@goto $(Symbol("state_", t.state)))
@@ -676,6 +705,7 @@ function generate_iterate_code(ctx::CodeGenContext, machine::Machine, actions::D
             $(vars.p) += 1
             $(read_byte(s.state))
             @label $(Symbol("state_case_", s.state))
+            $(simd_code)
             $(dispatch_code)
         end)
         push!(blocks, block)
@@ -703,6 +733,48 @@ function generate_iterate_code(ctx::CodeGenContext, machine::Machine, actions::D
         end
         @label exit
     end
+end
+
+"""
+    Automa.skip_while(f, data, p::Int)::Int
+
+Return the position of the first byte of `data` from position `p` for which `f` is false, or the position after its last byte, where `iterate(data, p)` gives the byte at position `p`.
+
+Code generated with `CodeGenContext(generator=:goto, iterate=true, skip=true)` calls it in a state that loops to itself on a set of bytes, with `f` the test of the set, which has no branches.
+The method for a `DenseVector{UInt8}` tests a few bytes one at a time, then 32 at a time; any other iterator is tested one byte at a time, unless it defines its own method.
+"""
+@inline function skip_while(f::F, data, p::Int) where {F}
+    while true
+        next = iterate(data, p)
+        (next === nothing || !f(first(next))) && return p
+        p += 1
+    end
+end
+
+@inline function skip_while(f::F, data::DenseVector{UInt8}, p::Int) where {F}
+    Base.require_one_based_indexing(data)
+    p ≥ 1 || throw(ArgumentError("position must be at least 1"))
+    n = length(data)
+    # A few bytes one at a time first, since most runs are short.
+    stop = min(n, p + 7)
+    while p ≤ stop
+        f(@inbounds data[p]) || return p
+        p += 1
+    end
+    # Then 32 bytes at a time, without branches, while all are in the set.
+    while p + 31 ≤ n
+        all_in = true
+        for k in 0:31
+            all_in &= f(@inbounds data[p + k])
+        end
+        all_in || break
+        p += 32
+    end
+    while p ≤ n
+        f(@inbounds data[p]) || return p
+        p += 1
+    end
+    return p
 end
 
 # Make if/else statements for each state that is an acceptable end state, and execute

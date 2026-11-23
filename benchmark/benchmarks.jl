@@ -11,7 +11,7 @@
 #
 # Layout: SUITE[group][workload][strategy][input]
 #   group     "runtime" (the generated code) or "codegen" (Automa generating it)
-#   strategy  "table", "goto" or "iterate" (goto+iterate)
+#   strategy  "table", "goto", "iterate" or "skip" (goto+iterate+skip)
 #   input     the type of `data`
 #
 # Set `AUTOMA_BENCH_FULL=1` for larger inputs and longer runs than CI's.
@@ -36,11 +36,12 @@ function strategy_context(name::String)
     name == "table" && return CodeGenContext(generator=:table)
     name == "goto" && return CodeGenContext(generator=:goto)
     name == "iterate" && return CodeGenContext(generator=:goto, iterate=true)
+    name == "skip" && return CodeGenContext(generator=:goto, iterate=true, skip=true)
     error("unknown strategy $name")
 end
 
-const STRATEGIES = ["table", "goto", "iterate"]
-isiterating(strategy) = strategy == "iterate"
+const STRATEGIES = ["table", "goto", "iterate", "skip"]
+isiterating(strategy) = strategy in ("iterate", "skip")
 
 # Inputs
 # ------
@@ -51,7 +52,7 @@ struct Bytes
 end
 Base.iterate(b::Bytes, p::Int=1) = p > length(b.data) ? nothing : (@inbounds(b.data[p]), p + 1)
 
-# A byte iterator that reads its source in chunks as the machine goes, as a buffered reader does.
+# A byte iterator that reads its source in chunks as the machine goes, as a buffered reader does, with its own `skip_while`.
 mutable struct Chunked
     source::Vector{UInt8}
     data::Vector{UInt8}
@@ -69,6 +70,15 @@ function Base.iterate(c::Chunked, p::Int=1)
         fill!(c) || return nothing
     end
     return @inbounds(c.data[p]), p + 1
+end
+if isdefined(Automa, :skip_while)
+    function Automa.skip_while(f::F, c::Chunked, p::Int) where {F}
+        while true
+            p = Automa.skip_while(f, c.data, p)
+            p ≤ length(c.data) && return p
+            fill!(c) || return p
+        end
+    end
 end
 
 # The inputs each strategy reads, as name => (bytes -> input).

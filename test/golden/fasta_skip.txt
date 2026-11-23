@@ -1,0 +1,453 @@
+(block
+  (=
+    (:: :byte :UInt8)
+    UInt8(0)
+  )
+  (=
+    (:: :p :Int)
+    Int64(1)
+  )
+  (=
+    (:: :cs :Int)
+    Int64(1)
+  )
+  (=
+    #g1
+    (call :iterate :data :p)
+  )
+  (if
+    (call :(===) #g1 :nothing)
+    (block
+      (tuple)
+      (macrocall Symbol("@goto") :end_of_input)
+    )
+  )
+  (=
+    :byte
+    (call :first #g1)
+  )
+  (if
+    (call :(==) :cs Int64(1))
+    (macrocall Symbol("@goto") :state_case_1)
+    (if
+      (call :(==) :cs Int64(2))
+      (macrocall Symbol("@goto") :state_case_2)
+      (if
+        (call :(==) :cs Int64(3))
+        (macrocall Symbol("@goto") :state_case_3)
+        (if
+          (call :(==) :cs Int64(4))
+          (macrocall Symbol("@goto") :state_case_4)
+          (if
+            (call :(==) :cs Int64(5))
+            (macrocall Symbol("@goto") :state_case_5)
+            (if
+              (call :(==) :cs Int64(6))
+              (macrocall Symbol("@goto") :state_case_6)
+              (macrocall Symbol("@goto") :exit)
+            )
+          )
+        )
+      )
+    )
+  )
+  (macrocall Symbol("@label") :state_1)
+  (+= :p Int64(1))
+  (=
+    #g1
+    (call :iterate :data :p)
+  )
+  (if
+    (call :(===) #g1 :nothing)
+    (block
+      (= :cs Int64(1))
+      (macrocall Symbol("@goto") :end_of_input)
+    )
+  )
+  (=
+    :byte
+    (call :first #g1)
+  )
+  (macrocall Symbol("@label") :state_case_1)
+  (tuple)
+  (if
+    (&&
+      (call :(==) :byte UInt8(62))
+      true
+    )
+    (macrocall Symbol("@goto") :state_2)
+    (block
+      (= :cs Int64(-1))
+      (macrocall Symbol("@goto") :exit)
+    )
+  )
+  (macrocall Symbol("@label") :state_2_action_1)
+  (call :push! :logger (quote :record))
+  (macrocall Symbol("@goto") :state_2)
+  (macrocall Symbol("@label") :state_2)
+  (+= :p Int64(1))
+  (=
+    #g1
+    (call :iterate :data :p)
+  )
+  (if
+    (call :(===) #g1 :nothing)
+    (block
+      (= :cs Int64(2))
+      (macrocall Symbol("@goto") :end_of_input)
+    )
+  )
+  (=
+    :byte
+    (call :first #g1)
+  )
+  (macrocall Symbol("@label") :state_case_2)
+  (tuple)
+  (if
+    (&&
+      (call :in :byte UnitRange{UInt8}(97:122))
+      true
+    )
+    (macrocall Symbol("@goto") :state_3_action_1)
+    (block
+      (= :cs Int64(-2))
+      (macrocall Symbol("@goto") :exit)
+    )
+  )
+  (macrocall Symbol("@label") :state_3_action_1)
+  (call :push! :logger (quote :enter_header))
+  (macrocall Symbol("@goto") :state_3)
+  (macrocall Symbol("@label") :state_3)
+  (+= :p Int64(1))
+  (=
+    #g1
+    (call :iterate :data :p)
+  )
+  (if
+    (call :(===) #g1 :nothing)
+    (block
+      (= :cs Int64(3))
+      (macrocall Symbol("@goto") :end_of_input)
+    )
+  )
+  (=
+    :byte
+    (call :first #g1)
+  )
+  (macrocall Symbol("@label") :state_case_3)
+  (if
+    (call :in :byte UnitRange{UInt8}(97:122))
+    (block
+      (=
+        :p
+        (call
+          fn:skip_while
+          (->
+            #g2
+            (block
+              (call
+                :|
+                (call
+                  :&
+                  (call :>= #g2 UInt8(97))
+                  (call :<= #g2 UInt8(122))
+                )
+                false
+              )
+            )
+          )
+          :data
+          (call :+ :p Int64(1))
+        )
+      )
+      (=
+        #g1
+        (call :iterate :data :p)
+      )
+      (if
+        (call :(===) #g1 :nothing)
+        (block
+          (= :cs Int64(3))
+          (macrocall Symbol("@goto") :end_of_input)
+        )
+      )
+      (=
+        :byte
+        (call :first #g1)
+      )
+    )
+  )
+  (if
+    (&&
+      (call :(==) :byte UInt8(10))
+      true
+    )
+    (macrocall Symbol("@goto") :state_4_action_1)
+    (block
+      (= :cs Int64(-3))
+      (macrocall Symbol("@goto") :exit)
+    )
+  )
+  (macrocall Symbol("@label") :state_4_action_1)
+  (call :push! :logger (quote :exit_header))
+  (macrocall Symbol("@goto") :state_4)
+  (macrocall Symbol("@label") :state_4)
+  (+= :p Int64(1))
+  (=
+    #g1
+    (call :iterate :data :p)
+  )
+  (if
+    (call :(===) #g1 :nothing)
+    (block
+      (= :cs Int64(4))
+      (macrocall Symbol("@goto") :end_of_input)
+    )
+  )
+  (=
+    :byte
+    (call :first #g1)
+  )
+  (macrocall Symbol("@label") :state_case_4)
+  (tuple)
+  (if
+    (&&
+      (||
+        (call :in :byte UnitRange{UInt8}(65:65))
+        (||
+          (call :in :byte UnitRange{UInt8}(67:67))
+          (||
+            (call :in :byte UnitRange{UInt8}(71:71))
+            (||
+              (call :in :byte UnitRange{UInt8}(84:84))
+              false
+            )
+          )
+        )
+      )
+      true
+    )
+    (macrocall Symbol("@goto") :state_5)
+    (block
+      (= :cs Int64(-4))
+      (macrocall Symbol("@goto") :exit)
+    )
+  )
+  (macrocall Symbol("@label") :state_5)
+  (+= :p Int64(1))
+  (=
+    #g1
+    (call :iterate :data :p)
+  )
+  (if
+    (call :(===) #g1 :nothing)
+    (block
+      (= :cs Int64(5))
+      (macrocall Symbol("@goto") :end_of_input)
+    )
+  )
+  (=
+    :byte
+    (call :first #g1)
+  )
+  (macrocall Symbol("@label") :state_case_5)
+  (if
+    (||
+      (call :in :byte UnitRange{UInt8}(65:65))
+      (||
+        (call :in :byte UnitRange{UInt8}(67:67))
+        (||
+          (call :in :byte UnitRange{UInt8}(71:71))
+          (||
+            (call :in :byte UnitRange{UInt8}(84:84))
+            false
+          )
+        )
+      )
+    )
+    (block
+      (=
+        :p
+        (call
+          fn:skip_while
+          (->
+            #g3
+            (block
+              (call
+                :|
+                (call :(==) #g3 UInt8(65))
+                (call
+                  :|
+                  (call :(==) #g3 UInt8(67))
+                  (call
+                    :|
+                    (call :(==) #g3 UInt8(71))
+                    (call
+                      :|
+                      (call :(==) #g3 UInt8(84))
+                      false
+                    )
+                  )
+                )
+              )
+            )
+          )
+          :data
+          (call :+ :p Int64(1))
+        )
+      )
+      (=
+        #g1
+        (call :iterate :data :p)
+      )
+      (if
+        (call :(===) #g1 :nothing)
+        (block
+          (= :cs Int64(5))
+          (macrocall Symbol("@goto") :end_of_input)
+        )
+      )
+      (=
+        :byte
+        (call :first #g1)
+      )
+    )
+  )
+  (if
+    (&&
+      (call :(==) :byte UInt8(10))
+      true
+    )
+    (macrocall Symbol("@goto") :state_6_action_1)
+    (block
+      (= :cs Int64(-5))
+      (macrocall Symbol("@goto") :exit)
+    )
+  )
+  (macrocall Symbol("@label") :state_6_action_1)
+  (call :push! :logger (quote :seq))
+  (macrocall Symbol("@goto") :state_6)
+  (macrocall Symbol("@label") :state_6)
+  (+= :p Int64(1))
+  (=
+    #g1
+    (call :iterate :data :p)
+  )
+  (if
+    (call :(===) #g1 :nothing)
+    (block
+      (= :cs Int64(6))
+      (macrocall Symbol("@goto") :end_of_input)
+    )
+  )
+  (=
+    :byte
+    (call :first #g1)
+  )
+  (macrocall Symbol("@label") :state_case_6)
+  (tuple)
+  (if
+    (&&
+      (||
+        (call :in :byte UnitRange{UInt8}(65:65))
+        (||
+          (call :in :byte UnitRange{UInt8}(67:67))
+          (||
+            (call :in :byte UnitRange{UInt8}(71:71))
+            (||
+              (call :in :byte UnitRange{UInt8}(84:84))
+              false
+            )
+          )
+        )
+      )
+      true
+    )
+    (macrocall Symbol("@goto") :state_5)
+    (if
+      (&&
+        (call :(==) :byte UInt8(62))
+        true
+      )
+      (macrocall Symbol("@goto") :state_2_action_1)
+      (block
+        (= :cs Int64(-6))
+        (macrocall Symbol("@goto") :exit)
+      )
+    )
+  )
+  (macrocall Symbol("@label") :end_of_input)
+  (if
+    (&&
+      (call :> :cs Int64(0))
+      (||
+        (block
+          (call
+            :&
+            (call :< :cs Int64(65))
+            (call
+              :isodd
+              (call
+                :>>>
+                UInt64(33)
+                (call
+                  :&
+                  (call :- :cs Int64(1))
+                  Int64(63)
+                )
+              )
+            )
+          )
+        )
+        false
+      )
+    )
+    (block
+      (if
+        (call :(==) :cs Int64(1))
+        (block)
+        (if
+          (call :(==) :cs Int64(6))
+          (block
+            (call :push! :logger (quote :record))
+          )
+          (tuple)
+        )
+      )
+      (= :cs Int64(0))
+    )
+  )
+  (macrocall Symbol("@label") :exit)
+  (if
+    (call :!= :cs Int64(0))
+    (block
+      (=
+        :cs
+        (call
+          :-
+          (call :abs :cs)
+        )
+      )
+      (=
+        #g4
+        (if
+          (call
+            :(===)
+            (call :iterate :data :p)
+            :nothing
+          )
+          :nothing
+          :byte
+        )
+      )
+      (call
+        fn:throw_iterator_input_error
+        Machine(n_states=6)
+        (call :- :cs)
+        #g4
+        :data
+        :p
+      )
+    )
+  )
+)

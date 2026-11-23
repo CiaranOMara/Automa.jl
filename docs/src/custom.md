@@ -131,7 +131,7 @@ With `iterate=true`, the goto generator instead reads each byte with `iterate(da
 ```jldoctest
 julia> machine = compile(re"[a-z]+\n" * rep(re"[0-9]+"));
 
-julia> ctx = CodeGenContext(generator=:goto, iterate=true);
+julia> ctx = CodeGenContext(generator=:goto, iterate=true, skip=true);
 
 julia> @eval accepts(data) = ($(generate_code(ctx, machine)); cs == 0);
 
@@ -141,6 +141,17 @@ true
 
 The code has no `p_end`, `is_eof` or `mem`.
 At the end of the input, `p` is the position after the last byte, and `cs` is 0 if the machine accepted the input, or the state it ended in if it did not, as in the goto code.
+
+With `skip=true`, a state that loops to itself on a set of bytes, such as the sequence of a FASTA record, skips the bytes of the set with `Automa.skip_while`, when the byte after the state's first is in the set too.
+This pays for long runs and costs a little for short ones, so measure both.
+`skip_while` tests a `DenseVector{UInt8}` 32 bytes at a time, and any other iterator one byte at a time, unless it defines its own method:
+
+```julia
+function Automa.skip_while(f, data::MyIterator, p::Int)
+    # Return the position of the first byte from `p` for which `f` is false,
+    # or the position after the last byte.
+end
+```
 
 ## Optimising the previous example
 Let's try optimising the previous FASTA parsing example.
