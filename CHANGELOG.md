@@ -2,7 +2,7 @@
 * Add a benchmark suite of every code generation strategy (`benchmark/benchmarks.jl`)
 * Add a benchmark runner (`benchmark/run.jl`) that compares git revisions
 * Benchmark each pull request against its base in CI, or any two revisions by hand
-* Add golden snapshots of the generated code (`test/golden`)
+* Add cases of generated code, and a workflow that shows how a pull request changes their code (`test/codegen`)
 * Generate the same code on every Julia version
 
 ## [1.2.0]

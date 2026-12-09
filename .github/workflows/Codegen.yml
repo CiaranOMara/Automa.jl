@@ -1,0 +1,70 @@
+name: Generated code
+
+# Diffs the code that a candidate revision generates against a reference revision, for the candidate's cases in test/codegen/cases.jl, and writes a report to the job summary.
+# The code diff and the diff of the case definitions are the artifacts `code-diff` and `case-diff`.
+# On a pull request, the reference is its base commit and the candidate its head, so a PR stacked on another shows only its own change.
+# Run it by hand on any two commits, branches or tags with `gh workflow run Codegen.yml -f reference=<revision> -f candidate=<revision>`.
+# It fails when the generated code differs, or the reference can't generate a case, so the change gets a closer look; the job summary shows why.
+# Locally, run
+#     julia test/codegen/compare.jl <reference> [<candidate>]
+
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('Generated code: {0} → {1}', inputs.reference, inputs.candidate || github.ref_name) || github.event.pull_request.title }}"
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      reference:
+        description: The revision to compare against, as a branch, tag or commit.
+        type: string
+        required: false
+        default: master
+      candidate:
+        description: The revision to compare, as a branch, tag or commit. Leave it empty for the branch this run uses.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codegen-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Compare generated code
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up Julia
+        uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - name: Cache Julia packages
+        uses: julia-actions/cache@v3
+      - name: Compare the generated code
+        run: julia test/codegen/compare.jl "$REFERENCE" "$CANDIDATE" --summary "$GITHUB_STEP_SUMMARY" --code-diff code.diff --case-diff case.diff
+        env:
+          REFERENCE: ${{ github.event.pull_request.base.sha || inputs.reference }}
+          CANDIDATE: ${{ github.event.pull_request.head.sha || inputs.candidate || github.sha }}
+      - name: Upload the code diff
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: code-diff
+          path: code.diff
+          retention-days: 30
+      - name: Upload the case diff
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: case-diff
+          path: case.diff
+          if-no-files-found: ignore
+          retention-days: 30
