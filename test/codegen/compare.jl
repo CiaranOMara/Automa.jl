@@ -14,7 +14,7 @@
 # Each goes to the file that `--code-diff` or `--case-diff` names, or else to stdout, in colour on a terminal.
 # `--summary` appends a Markdown report (CI passes `$GITHUB_STEP_SUMMARY`), and `--help` prints this text.
 #
-# In GitHub Actions, the verdict is also an annotation, and each revision's output is a group of the log.
+# In GitHub Actions, the verdict is also an annotation, which says where to look when the code differs, and each revision's output is a group of the log.
 # The exit status is 0 when the generated code is unchanged, 1 when it differs or the reference can't generate a case, and 2 when the comparison itself fails.
 # `comparison.jl` says how each revision is rendered.
 
@@ -28,6 +28,12 @@ function annotate(level, message)
     ci() || return
     escaped = replace(message, "%" => "%25", "\r" => "%0D", "\n" => "%0A")
     println(stdout, "::", level, " title=Generated code::", escaped)
+end
+
+# Where to look when the generated code differs: the job summary, and the command that makes the same diff locally.
+function wheretolook(c)
+    rev(r) = r.commit === nothing ? "." : first(r.commit, 8)
+    return "The job summary shows the diff, and `julia test/codegen/compare.jl $(rev(c.reference)) $(rev(c.candidate))` makes it locally."
 end
 
 # The comment at the top of this file.
@@ -72,7 +78,7 @@ function main(args)
         end
     end
     println(stderr, verdict(c))
-    annotate(changed(c) ? "error" : "notice", verdict(c))
+    annotate(changed(c) ? "error" : "notice", changed(c) ? verdict(c) * " " * wheretolook(c) : verdict(c))
     haskey(opts, "summary") && open(io -> summary(io, c), opts["summary"], "a")
     return changed(c) ? 1 : 0
 end
